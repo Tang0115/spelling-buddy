@@ -11,11 +11,12 @@ export function loadCustomWords(user?: UserResource | null): CustomWordEntry[] {
   if (user) {
     const cloud = user.unsafeMetadata?.customWords as CustomWordEntry[] | undefined;
     if (Array.isArray(cloud)) {
-      localStorage.setItem(KEY, JSON.stringify(cloud));
-      return cloud.filter(
+      const valid = cloud.filter(
         (e): e is CustomWordEntry =>
           typeof e === 'object' && e !== null && typeof e.word === 'string' && typeof e.grade === 'number',
       );
+      localStorage.setItem(KEY, JSON.stringify(valid));
+      return valid;
     }
   }
 
@@ -39,30 +40,15 @@ export function loadCustomWords(user?: UserResource | null): CustomWordEntry[] {
 export function saveCustomWords(words: CustomWordEntry[], user?: UserResource | null): void {
   localStorage.setItem(KEY, JSON.stringify(words));
   if (user) {
-    const prev = user.unsafeMetadata;
-    const base =
-      prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
-    void user.update({
-      unsafeMetadata: {
-        ...base,
-        customWords: words,
-      },
-    });
+    // Deep-merges with existing metadata; arrays are replaced wholesale.
+    void user.updateMetadata({ unsafeMetadata: { customWords: words } });
   }
 }
 
 export function clearCustomWords(user?: UserResource | null): void {
   localStorage.removeItem(KEY);
   if (user) {
-    const prev = user.unsafeMetadata;
-    const base =
-      prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
-    void user.update({
-      unsafeMetadata: {
-        ...base,
-        customWords: [],
-      },
-    });
+    void user.updateMetadata({ unsafeMetadata: { customWords: [] } });
   }
 }
 

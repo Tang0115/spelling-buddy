@@ -24,24 +24,61 @@ const EMPTY: Progress = {
   stats: { totalAttempts: 0, totalCorrect: 0 },
 };
 
+function loadLocalProgress(): Progress | null {
+  const local = localStorage.getItem(LOCAL_KEY);
+  if (!local) return null;
+  try {
+    const parsed = JSON.parse(local) as Progress;
+    if (parsed.version === 1) return parsed;
+  } catch {
+    // corrupted — treat as missing
+  }
+  return null;
+}
+
+/**
+ * Combine cloud and local progress without losing either side: stats take the
+ * pairwise max (attempts made offline before signing in aren't wiped by an
+ * older cloud copy), missed words are unioned with the most recent entry
+ * winning per word.
+ */
+function mergeProgress(a: Progress, b: Progress): Progress {
+  const byWord = new Map<string, MissedWord>();
+  for (const m of [...a.missedWords, ...b.missedWords]) {
+    const prev = byWord.get(m.word);
+    if (!prev) {
+      byWord.set(m.word, { ...m });
+      continue;
+    }
+    const newer = m.lastMissedAt >= prev.lastMissedAt ? m : prev;
+    byWord.set(m.word, {
+      ...newer,
+      missedCount: Math.max(prev.missedCount, m.missedCount),
+    });
+  }
+  return {
+    version: 1,
+    missedWords: [...byWord.values()],
+    stats: {
+      totalAttempts: Math.max(a.stats.totalAttempts, b.stats.totalAttempts),
+      totalCorrect: Math.max(a.stats.totalCorrect, b.stats.totalCorrect),
+    },
+  };
+}
+
 export function loadProgress(user: UserResource | null | undefined): Progress {
+  const local = loadLocalProgress();
+
   if (user) {
     const cloud = user.unsafeMetadata?.spellingProgress as Progress | undefined;
     if (cloud?.version === 1) {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(cloud));
-      return cloud;
+      const merged = local ? mergeProgress(cloud, local) : cloud;
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(merged));
+      return merged;
     }
   }
 
-  const local = localStorage.getItem(LOCAL_KEY);
-  if (local) {
-    try {
-      const parsed = JSON.parse(local) as Progress;
-      if (parsed.version === 1) return parsed;
-    } catch {
-      // fall through to empty
-    }
-  }
+  if (local) return local;
 
   return { ...EMPTY, missedWords: [], stats: { ...EMPTY.stats } };
 }
@@ -49,15 +86,8 @@ export function loadProgress(user: UserResource | null | undefined): Progress {
 export function saveProgress(user: UserResource | null | undefined, progress: Progress): void {
   localStorage.setItem(LOCAL_KEY, JSON.stringify(progress));
   if (user) {
-    const prev = user.unsafeMetadata;
-    const base =
-      prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...prev } : {};
-    void user.update({
-      unsafeMetadata: {
-        ...base,
-        spellingProgress: progress,
-      },
-    });
+    // Deep-merges with existing metadata; arrays are replaced wholesale.
+    void user.updateMetadata({ unsafeMetadata: { spellingProgress: progress } });
   }
 }
 

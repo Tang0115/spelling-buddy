@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from '@clerk/react';
+import { SignInButton, SignUpButton, UserButton, useAuth } from '@clerk/react';
 import wordList from '../data/word-list.json';
 import { lookupWord, type DictionaryEntry } from '../lib/dictionary';
 import { shuffledCopy } from '../lib/shuffle';
-import { loadProgress, recordAttempt, saveProgress, type Progress } from '../lib/progress';
+import { recordAttempt, saveProgress } from '../lib/progress';
+import { useSyncedProgress } from '../lib/useSyncedProgress';
 import { speak, spellWordAloud, warmUpVoices } from '../lib/tts';
 import {
   primeMicrophoneForSpelling,
@@ -33,11 +34,8 @@ const gradeByWordLookup = (() => {
 })();
 
 export function MissedWordsScreen({ onBack }: Props) {
-  const { user, isLoaded } = useUser();
+  const { user, progress, setProgress } = useSyncedProgress();
   const { userId } = useAuth({ treatPendingAsSignedOut: true });
-  const [progress, setProgress] = useState<Progress>(() => loadProgress(undefined));
-
-  const failStreakRef = useRef(0);
 
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -60,8 +58,6 @@ export function MissedWordsScreen({ onBack }: Props) {
 
   const stopListeningRef = useRef<(() => void) | null>(null);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
-  const progressRef = useRef(progress);
-  progressRef.current = progress;
 
   const missedWords = progress.missedWords;
   const missedSetKey = [...missedWords].map((m) => m.word).sort().join('|');
@@ -70,18 +66,9 @@ export function MissedWordsScreen({ onBack }: Props) {
     return shuffledCopy(missedWords);
   }, [missedSetKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!isLoaded) return;
-    setProgress(loadProgress(user ?? undefined));
-  }, [isLoaded, user?.id, user]);
-
-  // Clamp idx when shuffledMissed shrinks (word graduated)
-  useEffect(() => {
-    if (shuffledMissed.length === 0) return;
-    setIdx((i) => Math.min(i, shuffledMissed.length - 1));
-  }, [shuffledMissed.length]);
-
-  const currentWordStr = shuffledMissed[idx]?.word ?? '';
+  // Derived clamp — the list shrinks when a word graduates
+  const safeIdx = shuffledMissed.length === 0 ? 0 : Math.min(idx, shuffledMissed.length - 1);
+  const currentWordStr = shuffledMissed[safeIdx]?.word ?? '';
 
   const trayLetters = useMemo(() => {
     if (phase === 'result') return letters;
@@ -123,37 +110,26 @@ export function MissedWordsScreen({ onBack }: Props) {
     };
   }, []);
 
+  // A failed lookup no longer skips the word — it stays practiceable
+  // (Definition/Sentence just disable). Matters for custom words and offline.
   useEffect(() => {
-    if (!currentWordStr) {
-      setDictLoading(false);
-      setDictEntry(null);
-      return;
-    }
+    if (!currentWordStr) return;
     let cancelled = false;
     void (async () => {
       setDictLoading(true);
       setDictEntry(null);
       const entry = await lookupWord(currentWordStr);
       if (cancelled) return;
-      if (entry) {
-        failStreakRef.current = 0;
-        setDictEntry(entry);
-        setDictLoading(false);
-        return;
+      if (!entry) {
+        console.warn(`Dictionary lookup failed for "${currentWordStr}" — practicing without hints.`);
       }
-      console.warn(`Dictionary lookup failed for "${currentWordStr}" — skipping.`);
-      failStreakRef.current += 1;
-      if (failStreakRef.current >= shuffledMissed.length || shuffledMissed.length === 0) {
-        console.error('Spelling Buddy: dictionary lookup failed for missed words.');
-        setDictLoading(false);
-        return;
-      }
-      setIdx((i) => (i + 1) % shuffledMissed.length);
+      setDictEntry(entry);
+      setDictLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [currentWordStr, shuffledMissed.length]);
+  }, [currentWordStr]);
 
   // ── shared result handler ─────────────────────────────────────────────────
   const processResult = (allLetters: string[], word: string) => {
@@ -226,7 +202,6 @@ export function MissedWordsScreen({ onBack }: Props) {
   };
 
   const handleNext = () => {
-    failStreakRef.current = 0;
     setLetters([]);
     setIsCorrect(null);
     setPhase('idle');
@@ -236,7 +211,7 @@ export function MissedWordsScreen({ onBack }: Props) {
     if (len === 0) return;
     setIdx((i) => {
       if (len <= 1) return 0;
-      return (i + 1) % len;
+      return (Math.min(i, len - 1) + 1) % len;
     });
   };
 
@@ -336,7 +311,9 @@ export function MissedWordsScreen({ onBack }: Props) {
           </div>
         </div>
 
-        {missedWords.length === 0 ? (
+        {/* Keep the practice UI up during the result phase so the child sees
+            the success feedback for the last word before "All caught up". */}
+        {missedWords.length === 0 && phase !== 'result' ? (
           <div className="p-8 text-center space-y-4">
             <p className="text-lg font-semibold text-coral-900">All caught up!</p>
             <p className="text-sm text-coral-800/85">You don't have any missed words to practice right now.</p>
@@ -357,7 +334,7 @@ export function MissedWordsScreen({ onBack }: Props) {
                 </span>
               )}
               <span className="bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full font-medium">
-                Word {idx + 1} of {shuffledMissed.length}
+                Word {Math.min(safeIdx + 1, shuffledMissed.length)} of {shuffledMissed.length}
               </span>
               <span className="bg-coral-50 text-coral-800 px-2.5 py-1 rounded-full font-medium">
                 Grade {grade === 0 ? 'K' : grade}
@@ -375,7 +352,8 @@ export function MissedWordsScreen({ onBack }: Props) {
                 onDefinition={handleDefinition}
                 onSentence={handleSentence}
                 onSpellItOut={handleSpellItOut}
-                disabled={playBusy || dictLoading || !dictEntry}
+                disabled={playBusy || dictLoading}
+                dictDisabled={!dictEntry}
               />
 
               <div
@@ -384,7 +362,7 @@ export function MissedWordsScreen({ onBack }: Props) {
               >
                 <LetterTray
                   letters={trayLetters}
-                  expectedLength={currentWordStr.length}
+                  expectedLength={(phase === 'result' ? lastSpellWord : currentWordStr).length}
                   overflowContext={typeMode ? 'type' : 'voice'}
                   showCursor={typeMode && phase !== 'result'}
                 />
@@ -400,16 +378,31 @@ export function MissedWordsScreen({ onBack }: Props) {
               )}
 
               {typeMode && (
-                <input
-                  ref={hiddenInputRef}
-                  type="text"
-                  value={typedInput}
-                  onChange={(e) => setTypedInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleTypedSubmit()}
-                  disabled={phase === 'result'}
-                  aria-hidden="true"
-                  className="absolute w-0 h-0 opacity-0 pointer-events-none"
-                />
+                <>
+                  <input
+                    ref={hiddenInputRef}
+                    type="text"
+                    value={typedInput}
+                    onChange={(e) => setTypedInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleTypedSubmit()}
+                    disabled={phase === 'result'}
+                    aria-hidden="true"
+                    className="absolute w-0 h-0 opacity-0 pointer-events-none"
+                  />
+                  <div className="mt-8">
+                    <button
+                      type="button"
+                      onClick={handleTypedSubmit}
+                      disabled={phase === 'result' || trayLetters.length === 0}
+                      className="w-full py-4 rounded-2xl font-semibold text-white transition-all active:scale-[0.99] select-none disabled:opacity-50 bg-coral-600 hover:bg-coral-800 shadow-md"
+                    >
+                      Check my spelling
+                    </button>
+                    <p className="text-center text-sm text-coral-800/70 mt-2">
+                      Type the word, then press Enter or tap the button
+                    </p>
+                  </div>
+                </>
               )}
 
               {/* Voice / type toggle */}
@@ -445,6 +438,7 @@ export function MissedWordsScreen({ onBack }: Props) {
               <FeedbackOverlay
                 isCorrect={isCorrect}
                 correctWord={lastSpellWord}
+                guessLetters={letters}
                 streak={streak}
                 onNext={handleNext}
                 onSpellItOut={() => void spellWordAloud(lastSpellWord)}

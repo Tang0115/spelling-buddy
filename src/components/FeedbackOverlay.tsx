@@ -3,12 +3,25 @@ import { motion } from 'framer-motion';
 type Props = {
   isCorrect: boolean;
   correctWord: string;
+  /** What the child actually spelled, letter by letter. */
+  guessLetters: string[];
   streak: number;
   onNext: () => void;
   onSpellItOut: () => void;
 };
 
-export function FeedbackOverlay({ isCorrect, correctWord, streak, onNext, onSpellItOut }: Props) {
+export function FeedbackOverlay({
+  isCorrect,
+  correctWord,
+  guessLetters,
+  streak,
+  onNext,
+  onSpellItOut,
+}: Props) {
+  const target = correctWord.toUpperCase().split('');
+  const guess = guessLetters.map((l) => l.toUpperCase());
+  const cells = Math.max(target.length, guess.length);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -39,6 +52,31 @@ export function FeedbackOverlay({ isCorrect, correctWord, streak, onNext, onSpel
 
         {!isCorrect && (
           <div className="mb-5 space-y-3">
+            {guess.length > 0 && (
+              <div>
+                <p className="text-xs text-coral-800/70 mb-1.5">You spelled</p>
+                <div className="flex flex-wrap gap-1 justify-center">
+                  {Array.from({ length: cells }, (_, i) => {
+                    const g = guess[i];
+                    const ok = g !== undefined && g === target[i];
+                    return (
+                      <span
+                        key={i}
+                        className={`w-7 h-9 rounded-lg border flex items-center justify-center text-sm font-bold ${
+                          g === undefined
+                            ? 'border-dashed border-coral-200 bg-coral-50/40 text-coral-300'
+                            : ok
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                              : 'border-coral-300 bg-coral-50 text-coral-600 line-through'
+                        }`}
+                      >
+                        {g ?? '·'}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <p className="text-coral-800/90">
               The word is <span className="font-semibold tracking-wide">{correctWord}</span>
             </p>

@@ -4,12 +4,12 @@ import {
   SignUpButton,
   UserButton,
   useAuth,
-  useUser,
 } from '@clerk/react';
 import wordList from '../data/word-list.json';
 import { lookupWord, type DictionaryEntry } from '../lib/dictionary';
 import { shuffledCopy } from '../lib/shuffle';
-import { loadProgress, recordAttempt, saveProgress, type Progress } from '../lib/progress';
+import { recordAttempt, saveProgress } from '../lib/progress';
+import { useSyncedProgress } from '../lib/useSyncedProgress';
 import { speak, spellWordAloud, warmUpVoices } from '../lib/tts';
 import {
   primeMicrophoneForSpelling,
@@ -40,9 +40,8 @@ type Props = {
 };
 
 export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, customWordsVersion }: Props) {
-  const { user, isLoaded } = useUser();
+  const { user, isLoaded, progress, setProgress } = useSyncedProgress();
   const { userId, isLoaded: authLoaded } = useAuth({ treatPendingAsSignedOut: true });
-  const [progress, setProgress] = useState<Progress>(() => loadProgress(undefined));
 
   // ── grade filter (persisted) ──────────────────────────────────────────────
   const [gradeFilter, setGradeFilter] = useState<number[]>(() => {
@@ -60,12 +59,17 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
   );
   const [useCustomWords, setUseCustomWords] = useState(false);
 
-  useEffect(() => {
-    const fresh = loadCustomWords();
+  // Re-read custom words when the edit screen saved (version bump) or the
+  // signed-in user resolves (cloud copy). Render-time adjustment, not an effect.
+  const [seenWordsKey, setSeenWordsKey] = useState<string | null>(null);
+  const wordsKey = `${customWordsVersion}:${isLoaded ? user?.id ?? 'anon' : 'loading'}`;
+  if (wordsKey !== seenWordsKey) {
+    setSeenWordsKey(wordsKey);
+    const fresh = loadCustomWords(user ?? undefined);
     setCustomWordsList(fresh);
     // If custom list was cleared externally, turn off the toggle
     if (fresh.length === 0) setUseCustomWords(false);
-  }, [customWordsVersion]);
+  }
 
   // ── session words ─────────────────────────────────────────────────────────
   const [sessionKey, setSessionKey] = useState(0);
@@ -93,7 +97,7 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
   // ── streak + session stats ────────────────────────────────────────────────
   const [streak, setStreak] = useState(0);
   const streakRef = useRef(0);
-  const bestStreakRef = useRef(0);
+  const [bestStreak, setBestStreak] = useState(0);
   const [sessionAttempts, setSessionAttempts] = useState(0);
   const [sessionCorrect, setSessionCorrect] = useState(0);
   const [showSessionComplete, setShowSessionComplete] = useState(false);
@@ -101,7 +105,6 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
   // ── dictionary ────────────────────────────────────────────────────────────
   const [dictEntry, setDictEntry] = useState<DictionaryEntry | null>(null);
   const [dictLoading, setDictLoading] = useState(true);
-  const failStreakRef = useRef(0);
 
   // ── type-mode (keyboard fallback) ─────────────────────────────────────────
   const [typeMode, setTypeMode] = useState(false);
@@ -123,16 +126,6 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
     }
     return letters;
   }, [phase, typeMode, typedInput, letters]);
-
-  // ── load progress + custom words from Clerk when auth resolves ───────────
-  useEffect(() => {
-    if (!isLoaded) return;
-    setProgress(loadProgress(user ?? undefined));
-    if (user) {
-      const cloud = loadCustomWords(user);
-      if (cloud.length > 0) setCustomWordsList(cloud);
-    }
-  }, [isLoaded, user?.id, user]);
 
   useEffect(() => {
     void warmUpVoices();
@@ -161,7 +154,9 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
   // ── dictionary lookup ─────────────────────────────────────────────────────
   // Depends only on currentWord.word — wordIndex is intentionally excluded so
   // changing index without changing the word (impossible with current data, but
-  // possible with custom lists) doesn't double-fetch.
+  // possible with custom lists) doesn't double-fetch. A failed lookup no longer
+  // skips the word: it stays practiceable (Definition/Sentence just disable),
+  // which matters for custom words and offline use.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -169,26 +164,16 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
       setDictEntry(null);
       const entry = await lookupWord(currentWord.word);
       if (cancelled) return;
-      if (entry) {
-        failStreakRef.current = 0;
-        setDictEntry(entry);
-        setDictLoading(false);
-        return;
+      if (!entry) {
+        console.warn(`Dictionary lookup failed for "${currentWord.word}" — practicing without hints.`);
       }
-      console.warn(`Dictionary lookup failed for "${currentWord.word}" — skipping.`);
-      failStreakRef.current += 1;
-      if (failStreakRef.current >= sessionWords.length) {
-        console.error('Spelling Buddy: dictionary lookup failed for every word in the list.');
-        setDictLoading(false);
-        return;
-      }
-      setWordIndex((i) => (i + 1) % sessionWords.length);
+      setDictEntry(entry);
+      setDictLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentWord.word, sessionWords.length]);
+  }, [currentWord.word]);
 
   // ── shared result handler ─────────────────────────────────────────────────
   const processResult = (allLetters: string[], word: string) => {
@@ -203,7 +188,7 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
 
     if (correct) {
       streakRef.current += 1;
-      bestStreakRef.current = Math.max(bestStreakRef.current, streakRef.current);
+      setBestStreak((b) => Math.max(b, streakRef.current));
       setStreak(streakRef.current);
       setSessionCorrect((c) => c + 1);
     } else {
@@ -264,7 +249,6 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
 
   // ── navigation ────────────────────────────────────────────────────────────
   const handleNext = () => {
-    failStreakRef.current = 0;
     setLetters([]);
     setIsCorrect(null);
     setPhase('idle');
@@ -278,15 +262,19 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
     setWordIndex((i) => (i + 1) % sessionWords.length);
   };
 
-  const handleSessionRestart = () => {
-    setShowSessionComplete(false);
+  const resetSession = () => {
     setSessionAttempts(0);
     setSessionCorrect(0);
     streakRef.current = 0;
-    bestStreakRef.current = 0;
     setStreak(0);
+    setBestStreak(0);
     setWordIndex(0);
     setSessionKey((k) => k + 1);
+  };
+
+  const handleSessionRestart = () => {
+    setShowSessionComplete(false);
+    resetSession();
   };
 
   // ── grade filter ──────────────────────────────────────────────────────────
@@ -299,22 +287,12 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
       localStorage.setItem('spelling-buddy:gradeFilter', JSON.stringify(result));
       return result;
     });
-    setWordIndex(0);
-    setSessionAttempts(0);
-    setSessionCorrect(0);
-    streakRef.current = 0;
-    setStreak(0);
-    setSessionKey((k) => k + 1);
+    resetSession();
   };
 
   const handleToggleCustomWords = () => {
     setUseCustomWords((u) => !u);
-    setWordIndex(0);
-    setSessionAttempts(0);
-    setSessionCorrect(0);
-    streakRef.current = 0;
-    setStreak(0);
-    setSessionKey((k) => k + 1);
+    resetSession();
   };
 
   const handleRetryMic = () => {
@@ -413,7 +391,7 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
           <SessionCompleteOverlay
             wordsAttempted={sessionAttempts + 1}
             correctCount={sessionCorrect}
-            bestStreak={bestStreakRef.current}
+            bestStreak={bestStreak}
             missedCount={missedCount}
             onRestart={handleSessionRestart}
             onMissed={() => { setShowSessionComplete(false); onOpenMissed(); }}
@@ -458,7 +436,8 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
             onDefinition={handleDefinition}
             onSentence={handleSentence}
             onSpellItOut={handleSpellItOut}
-            disabled={playBusy || dictLoading || !dictEntry}
+            disabled={playBusy || dictLoading}
+            dictDisabled={!dictEntry}
           />
 
           <div
@@ -483,16 +462,31 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
           )}
 
           {typeMode && (
-            <input
-              ref={hiddenInputRef}
-              type="text"
-              value={typedInput}
-              onChange={(e) => setTypedInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleTypedSubmit()}
-              disabled={phase === 'result'}
-              aria-hidden="true"
-              className="absolute w-0 h-0 opacity-0 pointer-events-none"
-            />
+            <>
+              <input
+                ref={hiddenInputRef}
+                type="text"
+                value={typedInput}
+                onChange={(e) => setTypedInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleTypedSubmit()}
+                disabled={phase === 'result'}
+                aria-hidden="true"
+                className="absolute w-0 h-0 opacity-0 pointer-events-none"
+              />
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={handleTypedSubmit}
+                  disabled={phase === 'result' || trayLetters.length === 0}
+                  className="w-full py-4 rounded-2xl font-semibold text-white transition-all active:scale-[0.99] select-none disabled:opacity-50 bg-coral-600 hover:bg-coral-800 shadow-md"
+                >
+                  Check my spelling
+                </button>
+                <p className="text-center text-sm text-coral-800/70 mt-2">
+                  Type the word, then press Enter or tap the button
+                </p>
+              </div>
+            </>
           )}
 
           {/* Voice / type toggle */}
@@ -528,6 +522,7 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
           <FeedbackOverlay
             isCorrect={isCorrect}
             correctWord={lastSpellWord}
+            guessLetters={letters}
             streak={streak}
             onNext={handleNext}
             onSpellItOut={() => void spellWordAloud(lastSpellWord)}

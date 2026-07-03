@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useUser } from '@clerk/react';
 import {
   loadCustomWords,
@@ -29,14 +29,16 @@ export function CustomWordsScreen({ onBack }: Props) {
   );
   const [saved, setSaved] = useState(false);
 
-  // Load from Clerk metadata when signed in — survives cookie clears
-  useEffect(() => {
-    if (!isLoaded || !user) return;
+  // Load from Clerk metadata when sign-in resolves — survives cookie clears.
+  // Render-time state adjustment (no effect, no extra commit).
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+  if (isLoaded && user && user.id !== syncedUserId) {
+    setSyncedUserId(user.id);
     const cloud = loadCustomWords(user);
     if (cloud.length > 0) {
       setInput(cloud.map((e) => (e.grade === 3 ? e.word : `${e.word}, ${e.grade}`)).join('\n'));
     }
-  }, [isLoaded, user?.id, user]);
+  }
 
   const parsed: CustomWordEntry[] = parseWordInput(input);
   const hasParsed = parsed.length > 0;

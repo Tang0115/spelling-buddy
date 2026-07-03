@@ -1,23 +1,16 @@
-import { useEffect, useState } from 'react';
-import { UserButton, useAuth, useUser } from '@clerk/react';
-import { loadProgress, type Progress } from '../lib/progress';
+import { UserButton, useAuth } from '@clerk/react';
+import { useSyncedProgress } from '../lib/useSyncedProgress';
 
 type Props = {
   onBack: () => void;
 };
 
 export function StatsScreen({ onBack }: Props) {
-  const { user, isLoaded } = useUser();
+  const { progress } = useSyncedProgress();
   const { userId } = useAuth({ treatPendingAsSignedOut: true });
-  const [progress, setProgress] = useState<Progress>(() => loadProgress(undefined));
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    setProgress(loadProgress(user ?? undefined));
-  }, [isLoaded, user?.id, user]);
 
   const { totalAttempts, totalCorrect } = progress.stats;
-  const correctionRate = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : null;
+  const accuracy = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : null;
   const sortedMissed = [...progress.missedWords].sort((a, b) => b.missedCount - a.missedCount);
 
   return (
@@ -64,14 +57,14 @@ export function StatsScreen({ onBack }: Props) {
                     <p className="text-xs text-coral-800/70 mt-1">Total attempts</p>
                   </div>
                   <div className="flex-1 text-center">
-                    <p className="text-3xl font-bold text-coral-900">{correctionRate}%</p>
+                    <p className="text-3xl font-bold text-coral-900">{accuracy}%</p>
                     <p className="text-xs text-coral-800/70 mt-1">Correct</p>
                   </div>
                 </div>
                 <div className="w-full h-2 bg-coral-100 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-coral-400 rounded-full transition-all"
-                    style={{ width: `${correctionRate}%` }}
+                    style={{ width: `${accuracy}%` }}
                   />
                 </div>
               </div>
