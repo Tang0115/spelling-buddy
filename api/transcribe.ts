@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { transcribeAudioBuffer } from '../server/openai-voice-core';
+import { transcribeAudioBuffer } from '../server/voice-core';
 
 export const config = {
   api: {

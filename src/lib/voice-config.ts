@@ -1,7 +1,11 @@
-/** OpenAI-backed voice (Whisper + TTS) via /api/* — see .env.example */
-export function isOpenAiVoiceEnabled(): boolean {
-  const v = import.meta.env.VITE_USE_OPENAI_VOICE;
-  return v === 'true' || v === '1';
+/**
+ * Cloud voice via /api/* — Edge TTS (free, no key) with optional OpenAI
+ * fallback/Whisper. On by default; set VITE_USE_CLOUD_VOICE=false to force
+ * device-local speech synthesis only.
+ */
+export function isCloudVoiceEnabled(): boolean {
+  const v = import.meta.env.VITE_USE_CLOUD_VOICE;
+  return v !== 'false' && v !== '0';
 }
 
 /** Optional absolute origin if the API is hosted separately (must allow CORS for this app). */
