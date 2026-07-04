@@ -4,18 +4,27 @@ type Props = {
   onSpellItOut: () => void;
   /** Disables everything (e.g. while listening or showing a result). */
   disabled?: boolean;
-  /** Disables only Definition/Sentence — words without a dictionary entry can still be spelled out. */
-  dictDisabled?: boolean;
+  /** Disables only Definition — no dictionary definition for this word. */
+  defDisabled?: boolean;
+  /** Disables only Sentence — no example sentence for this word. */
+  sentenceDisabled?: boolean;
 };
 
-export function HelperButtons({ onDefinition, onSentence, onSpellItOut, disabled, dictDisabled }: Props) {
+export function HelperButtons({
+  onDefinition,
+  onSentence,
+  onSpellItOut,
+  disabled,
+  defDisabled,
+  sentenceDisabled,
+}: Props) {
   return (
     <div className="mt-4 space-y-2">
       <div className="flex gap-3">
         <button
           type="button"
           onClick={onDefinition}
-          disabled={disabled || dictDisabled}
+          disabled={disabled || defDisabled}
           className="flex-1 py-3 px-4 rounded-xl border-2 border-coral-200 text-coral-800 bg-coral-50/60 hover:bg-coral-50 font-medium text-sm disabled:opacity-50 transition-colors"
         >
           Definition
@@ -23,7 +32,7 @@ export function HelperButtons({ onDefinition, onSentence, onSpellItOut, disabled
         <button
           type="button"
           onClick={onSentence}
-          disabled={disabled || dictDisabled}
+          disabled={disabled || sentenceDisabled}
           className="flex-1 py-3 px-4 rounded-xl border-2 border-coral-200 text-coral-800 bg-coral-50/60 hover:bg-coral-50 font-medium text-sm disabled:opacity-50 transition-colors"
         >
           Sentence

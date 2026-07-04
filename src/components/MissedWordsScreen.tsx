@@ -5,7 +5,7 @@ import { lookupWord, type DictionaryEntry } from '../lib/dictionary';
 import { shuffledCopy } from '../lib/shuffle';
 import { recordAttempt, saveProgress } from '../lib/progress';
 import { useSyncedProgress } from '../lib/useSyncedProgress';
-import { speak, spellWordAloud, warmUpVoices } from '../lib/tts';
+import { prefetchSpeech, speak, spellWordAloud, warmUpVoices } from '../lib/tts';
 import {
   primeMicrophoneForSpelling,
   retryMicrophonePrime,
@@ -115,6 +115,7 @@ export function MissedWordsScreen({ onBack }: Props) {
   useEffect(() => {
     if (!currentWordStr) return;
     let cancelled = false;
+    prefetchSpeech(currentWordStr);
     void (async () => {
       setDictLoading(true);
       setDictEntry(null);
@@ -158,8 +159,8 @@ export function MissedWordsScreen({ onBack }: Props) {
   };
 
   const handlePlayWord = () => void speak(currentWordStr);
-  const handleDefinition = () => { if (dictEntry) void speak(dictEntry.definition); };
-  const handleSentence = () => { if (dictEntry) void speak(dictEntry.example); };
+  const handleDefinition = () => { if (dictEntry?.definition) void speak(dictEntry.definition); };
+  const handleSentence = () => { if (dictEntry?.example) void speak(dictEntry.example); };
   const handleSpellItOut = () => void spellWordAloud(currentWordStr);
 
   // ── voice mode ────────────────────────────────────────────────────────────
@@ -353,7 +354,8 @@ export function MissedWordsScreen({ onBack }: Props) {
                 onSentence={handleSentence}
                 onSpellItOut={handleSpellItOut}
                 disabled={playBusy || dictLoading}
-                dictDisabled={!dictEntry}
+                defDisabled={!dictEntry?.definition}
+                sentenceDisabled={!dictEntry?.example}
               />
 
               <div

@@ -10,7 +10,7 @@ import { lookupWord, type DictionaryEntry } from '../lib/dictionary';
 import { shuffledCopy } from '../lib/shuffle';
 import { recordAttempt, saveProgress } from '../lib/progress';
 import { useSyncedProgress } from '../lib/useSyncedProgress';
-import { speak, spellWordAloud, warmUpVoices } from '../lib/tts';
+import { prefetchSpeech, speak, spellWordAloud, warmUpVoices } from '../lib/tts';
 import {
   primeMicrophoneForSpelling,
   retryMicrophonePrime,
@@ -159,6 +159,7 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
   // which matters for custom words and offline use.
   useEffect(() => {
     let cancelled = false;
+    prefetchSpeech(currentWord.word);
     void (async () => {
       setDictLoading(true);
       setDictEntry(null);
@@ -205,8 +206,8 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
 
   // ── voice mode ────────────────────────────────────────────────────────────
   const handlePlayWord = () => void speak(currentWord.word);
-  const handleDefinition = () => { if (dictEntry) void speak(dictEntry.definition); };
-  const handleSentence = () => { if (dictEntry) void speak(dictEntry.example); };
+  const handleDefinition = () => { if (dictEntry?.definition) void speak(dictEntry.definition); };
+  const handleSentence = () => { if (dictEntry?.example) void speak(dictEntry.example); };
   const handleSpellItOut = () => void spellWordAloud(currentWord.word);
 
   const handleSpellStart = () => {
@@ -437,7 +438,8 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
             onSentence={handleSentence}
             onSpellItOut={handleSpellItOut}
             disabled={playBusy || dictLoading}
-            dictDisabled={!dictEntry}
+            defDisabled={!dictEntry?.definition}
+            sentenceDisabled={!dictEntry?.example}
           />
 
           <div
