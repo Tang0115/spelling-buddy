@@ -56,8 +56,8 @@ export function CustomWordsScreen({ onBack }: Props) {
 
   return (
     <div className="min-h-[100dvh] bg-cream flex items-center justify-center box-border pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-sm overflow-hidden border border-coral-50">
-        <div className="p-5 border-b border-coral-50">
+      <div className="w-full max-w-xl material-card rounded-3xl shadow-card overflow-hidden border border-white/70">
+        <div className="material-chrome p-5">
           <button
             type="button"
             onClick={onBack}

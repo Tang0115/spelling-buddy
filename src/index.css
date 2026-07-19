@@ -2,15 +2,132 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
-  background-color: #fff6ec;
+@layer base {
+  html {
+    background-color: #fff6ec;
+    /* Spacing is in rem throughout so a larger system text size scales the
+       layout with the text instead of breaking it. */
+    font: 100%/1.5 theme('fontFamily.sans');
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  /* The 300ms flash on tap is latency the user can feel; the press feedback
+     in Pressable replaces it. */
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Leading tightens as text grows. */
+  h1 {
+    line-height: 1.1;
+    letter-spacing: theme('letterSpacing.display');
+  }
+
+  h2,
+  h3 {
+    line-height: 1.2;
+    letter-spacing: theme('letterSpacing.title');
+  }
 }
 
-body {
-  margin: 0;
+@layer components {
+  /* ── Materials ──────────────────────────────────────────────────────────
+     Translucent layers that let content pass underneath. Weight encodes
+     hierarchy: chrome is heavier than the card it sits on, and no light
+     material is ever stacked directly on another. */
+
+  .material-chrome {
+    background-color: rgb(255 246 236 / 0.72);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+
+  .material-card {
+    background-color: rgb(255 255 255 / 0.82);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    backdrop-filter: blur(30px) saturate(160%);
+    /* A bright top edge reads as light catching the material's thickness. */
+    border-top: 1px solid rgb(255 255 255 / 0.7);
+  }
+
+  /* Sheets sit above a dimming scrim, so they stay near-opaque — a light
+     material on top of another light material collapses legibility. */
+  .material-sheet {
+    background-color: rgb(255 255 255 / 0.96);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+  }
+
+  /* Vibrancy: text over a translucent surface needs more contrast and a hair
+     more tracking than text over a solid one — flat grey dissolves. */
+  .vibrant-secondary {
+    color: rgb(113 43 19 / 0.86);
+    letter-spacing: theme('letterSpacing.caption');
+  }
+
+  /* Where floating chrome overlaps scrolling content, fade the content out
+     under it instead of drawing a hard 1px divider. */
+  .scroll-edge {
+    mask-image: linear-gradient(to bottom, transparent, black 1.25rem);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 1.25rem);
+  }
 }
 
-#root {
-  min-height: 100vh;
-  min-height: 100dvh;
+/* ── Accessibility signals ───────────────────────────────────────────────
+   Reduced motion still gets feedback — just a non-vestibular kind. */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.15s !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .material-chrome,
+  .material-card,
+  .material-sheet {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .material-chrome {
+    background-color: #fff6ec;
+  }
+
+  .material-card,
+  .material-sheet {
+    background-color: #ffffff;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .material-chrome,
+  .material-card,
+  .material-sheet {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: #ffffff;
+    border: 1px solid #712b13;
+  }
+
+  .vibrant-secondary {
+    color: #4a1b0c;
+  }
 }

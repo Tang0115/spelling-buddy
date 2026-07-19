@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   SignInButton,
   SignUpButton,
@@ -24,6 +25,8 @@ import { LetterTray } from './LetterTray';
 import { HoldToSpellButton } from './HoldToSpellButton';
 import { FeedbackOverlay } from './FeedbackOverlay';
 import { SessionCompleteOverlay } from './SessionCompleteOverlay';
+import { Pressable } from './Pressable';
+import { motionSafe, prefersReducedMotion, spring } from '../lib/motion';
 
 type WordEntry = { word: string; grade: number };
 type Phase = 'idle' | 'spelling' | 'result';
@@ -306,6 +309,10 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
 
   const playBusy = phase === 'spelling' || phase === 'result' || micGate === 'pending';
   const missedCount = progress.missedWords.length;
+  const reducedMotion = prefersReducedMotion();
+  const micGateOpen =
+    (micGate === 'pending' || micGate === 'blocked') && sttSupported && !typeMode;
+  const modalOpen = micGateOpen || showSessionComplete || phase === 'result';
 
   return (
     <div className="min-h-[100dvh] bg-cream flex flex-col items-center justify-center box-border pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -313,92 +320,116 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
       {/* Grade filter + word source controls */}
       <div className="w-full max-w-xl mb-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-medium text-coral-800/70 shrink-0">Grades:</span>
+          <span className="text-xs font-medium tracking-caption vibrant-secondary shrink-0">Grades:</span>
           {ALL_GRADES.map((g) => (
-            <button
+            <Pressable
               key={g}
-              type="button"
-              onClick={() => handleGradeToggle(g)}
+              onPress={() => handleGradeToggle(g)}
               disabled={useCustomWords}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors disabled:opacity-40 ${
+              pressScale={0.92}
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold tracking-micro transition-colors duration-200 disabled:opacity-40 ${
                 gradeFilter.includes(g)
-                  ? 'bg-coral-400 text-white'
-                  : 'bg-white text-coral-800 border border-coral-200 hover:bg-coral-50'
+                  ? 'bg-coral-400 text-white shadow-chip'
+                  : 'bg-white/70 text-coral-800 border border-coral-200/70'
               }`}
             >
               {GRADE_LABEL[g]}
-            </button>
+            </Pressable>
           ))}
           {customWordsList.length > 0 && (
-            <button
-              type="button"
-              onClick={handleToggleCustomWords}
-              className={`ml-auto px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+            <Pressable
+              onPress={handleToggleCustomWords}
+              pressScale={0.94}
+              className={`ml-auto px-2.5 py-1 rounded-full text-xs font-semibold tracking-micro border transition-colors duration-200 ${
                 useCustomWords
-                  ? 'bg-amber-400 text-white border-amber-400'
-                  : 'border-amber-300 text-amber-900 bg-white hover:bg-amber-50'
+                  ? 'bg-amber-400 text-white border-amber-400 shadow-chip'
+                  : 'border-amber-300/80 text-amber-900 bg-white/70'
               }`}
             >
               {useCustomWords ? 'My words ✓' : 'My words'}
-            </button>
+            </Pressable>
           )}
         </div>
       </div>
 
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-sm overflow-hidden border border-coral-50 relative">
+      <div className="w-full max-w-xl material-card rounded-3xl shadow-card overflow-hidden border border-white/70 relative">
 
         {/* Mic gate overlay */}
-        {(micGate === 'pending' || micGate === 'blocked') && sttSupported && !typeMode && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center p-6 bg-cream/95 backdrop-blur-sm"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mic-gate-title"
-            aria-describedby="mic-gate-desc"
-          >
-            <div className="max-w-md w-full rounded-2xl border border-coral-100 bg-white p-8 shadow-lg text-center">
-              <h2 id="mic-gate-title" className="text-lg font-bold text-coral-900 mb-2">
-                {micGate === 'pending' ? 'Microphone setup' : 'Microphone blocked'}
-              </h2>
-              <p id="mic-gate-desc" className="text-sm text-coral-800/90 mb-6">
-                {micGate === 'pending'
-                  ? "Spelling Buddy needs the microphone when your browser asks. Please tap Allow so your first word isn’t missed."
-                  : "We can’t hear your spelling without the microphone. Allow access in your browser settings, then try again."}
-              </p>
-              {micGate === 'blocked' && (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={handleRetryMic}
-                    className="w-full py-3 rounded-xl bg-coral-400 hover:bg-coral-600 text-white font-semibold transition-colors"
-                  >
-                    Try again
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setTypeMode(true); setMicGate('skipped'); }}
-                    className="w-full py-3 rounded-xl border-2 border-coral-200 text-coral-800 hover:bg-coral-50 font-semibold text-sm transition-colors"
-                  >
-                    Type instead
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        <AnimatePresence>
+          {micGateOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="absolute inset-0 z-20 flex items-center justify-center p-6 bg-coral-900/30 backdrop-blur-md"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="mic-gate-title"
+              aria-describedby="mic-gate-desc"
+            >
+              <motion.div
+                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 10, filter: 'blur(6px)' }}
+                animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6, filter: 'blur(5px)' }}
+                transition={motionSafe(spring.standard)}
+                className="max-w-md w-full rounded-3xl border border-coral-100 bg-white p-8 shadow-sheet text-center"
+              >
+                <h2 id="mic-gate-title" className="text-lg font-bold tracking-title text-coral-900 mb-2">
+                  {micGate === 'pending' ? 'Microphone setup' : 'Microphone blocked'}
+                </h2>
+                <p id="mic-gate-desc" className="text-sm vibrant-secondary mb-6">
+                  {micGate === 'pending'
+                    ? "Spelling Buddy needs the microphone when your browser asks. Please tap Allow so your first word isn’t missed."
+                    : "We can’t hear your spelling without the microphone. Allow access in your browser settings, then try again."}
+                </p>
+                {micGate === 'blocked' && (
+                  <div className="space-y-3">
+                    <Pressable
+                      onPress={handleRetryMic}
+                      className="w-full py-3 rounded-xl bg-coral-400 text-white font-semibold tracking-title shadow-raised"
+                    >
+                      Try again
+                    </Pressable>
+                    <Pressable
+                      onPress={() => { setTypeMode(true); setMicGate('skipped'); }}
+                      className="w-full py-3 rounded-xl border border-coral-200 text-coral-800 bg-white/60 font-semibold text-sm tracking-caption"
+                    >
+                      Type instead
+                    </Pressable>
+                  </div>
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Session complete overlay */}
-        {showSessionComplete && (
-          <SessionCompleteOverlay
-            wordsAttempted={sessionAttempts + 1}
-            correctCount={sessionCorrect}
-            bestStreak={bestStreak}
-            missedCount={missedCount}
-            onRestart={handleSessionRestart}
-            onMissed={() => { setShowSessionComplete(false); onOpenMissed(); }}
-          />
-        )}
+        <AnimatePresence>
+          {showSessionComplete && (
+            <SessionCompleteOverlay
+              wordsAttempted={sessionAttempts + 1}
+              correctCount={sessionCorrect}
+              bestStreak={bestStreak}
+              missedCount={missedCount}
+              onRestart={handleSessionRestart}
+              onMissed={() => { setShowSessionComplete(false); onOpenMissed(); }}
+            />
+          )}
+        </AnimatePresence>
 
+        <motion.div
+          // A modal task pushes its parent back and dims it, so the layer
+          // that owns the moment is unambiguous.
+          animate={{
+            // The scrim already does the dimming; the parent only needs to
+            // step back so the modal reads as the layer in front.
+            scale: modalOpen && !reducedMotion ? 0.985 : 1,
+            opacity: modalOpen ? 0.92 : 1,
+          }}
+          transition={motionSafe(spring.standard)}
+          style={{ transformOrigin: 'center' }}
+        >
         <Header
           wordIndex={wordIndex}
           total={sessionWords.length}
@@ -409,26 +440,25 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
         />
 
         {authLoaded && !userId && (
-          <p className="px-5 pt-2 pb-0 text-xs text-coral-800/70 text-center">
+          <p className="px-5 pt-2 pb-0 text-xs vibrant-secondary text-center">
             Sign in to save your progress and practice missed words on any device.
           </p>
         )}
 
         {authLoaded && !!userId && missedCount > 0 && (
           <div className="px-5 pt-3">
-            <button
-              type="button"
-              onClick={onOpenMissed}
-              className="w-full py-2 rounded-xl text-sm font-semibold border-2 border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-50 transition-colors"
+            <Pressable
+              onPress={onOpenMissed}
+              className="w-full py-2 rounded-xl text-sm font-semibold tracking-caption border border-amber-200 bg-amber-50/70 text-amber-900"
             >
               Practice missed words ({missedCount})
-            </button>
+            </Pressable>
           </div>
         )}
 
         <div className="p-8">
           {dictLoading && (
-            <p className="text-sm text-coral-800/80 text-center mb-2">Loading word…</p>
+            <p className="text-sm vibrant-secondary text-center mb-2">Loading word…</p>
           )}
 
           <PlayWordButton onClick={handlePlayWord} disabled={playBusy} />
@@ -476,15 +506,15 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
                 className="absolute w-0 h-0 opacity-0 pointer-events-none"
               />
               <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={handleTypedSubmit}
+                <Pressable
+                  onPress={handleTypedSubmit}
                   disabled={phase === 'result' || trayLetters.length === 0}
-                  className="w-full py-4 rounded-2xl font-semibold text-white transition-all active:scale-[0.99] select-none disabled:opacity-50 bg-coral-600 hover:bg-coral-800 shadow-md"
+                  pressScale={0.985}
+                  className="w-full py-4 rounded-2xl font-semibold tracking-title text-white disabled:opacity-50 bg-coral-600 shadow-raised"
                 >
                   Check my spelling
-                </button>
-                <p className="text-center text-sm text-coral-800/70 mt-2">
+                </Pressable>
+                <p className="text-center text-sm vibrant-secondary mt-2">
                   Type the word, then press Enter or tap the button
                 </p>
               </div>
@@ -519,17 +549,20 @@ export function PracticeScreen({ onOpenMissed, onOpenCustomWords, onOpenStats, c
             )}
           </div>
         </div>
+        </motion.div>
 
-        {phase === 'result' && isCorrect !== null && (
-          <FeedbackOverlay
-            isCorrect={isCorrect}
-            correctWord={lastSpellWord}
-            guessLetters={letters}
-            streak={streak}
-            onNext={handleNext}
-            onSpellItOut={() => void spellWordAloud(lastSpellWord)}
-          />
-        )}
+        <AnimatePresence>
+          {phase === 'result' && isCorrect !== null && (
+            <FeedbackOverlay
+              isCorrect={isCorrect}
+              correctWord={lastSpellWord}
+              guessLetters={letters}
+              streak={streak}
+              onNext={handleNext}
+              onSpellItOut={() => void spellWordAloud(lastSpellWord)}
+            />
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -553,31 +586,31 @@ function Header({
   const { userId } = useAuth({ treatPendingAsSignedOut: true });
 
   return (
-    <div className="p-5 border-b border-coral-50 space-y-3">
+    <div className="material-chrome p-5 space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 bg-amber-50 rounded-md flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 bg-amber-50 rounded-xl flex items-center justify-center shrink-0 shadow-chip">
             <span className="text-amber-800" aria-hidden>
               😊
             </span>
           </div>
-          <span className="font-medium text-sm text-coral-900">Spelling Buddy</span>
+          <span className="font-semibold text-sm tracking-title text-coral-900">Spelling Buddy</span>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          <button
-            type="button"
-            onClick={onOpenCustomWords}
-            className="py-1.5 px-3 rounded-full text-xs font-semibold border border-coral-200 text-coral-700 hover:bg-coral-50 transition-colors"
+          <Pressable
+            onPress={onOpenCustomWords}
+            pressScale={0.94}
+            className="py-1.5 px-3 rounded-full text-xs font-semibold tracking-micro border border-coral-200/70 text-coral-800 bg-white/60"
           >
             My word list
-          </button>
+          </Pressable>
           {!userId ? (
             <>
               <SignInButton mode="modal">
                 <button
                   type="button"
-                  className="py-1.5 px-3 rounded-full text-xs font-semibold bg-coral-400 text-white hover:bg-coral-600 transition-colors"
+                  className="py-1.5 px-3 rounded-full text-xs font-semibold tracking-micro bg-coral-400 text-white shadow-chip transition-transform active:scale-95"
                 >
                   Sign in
                 </button>
@@ -585,7 +618,7 @@ function Header({
               <SignUpButton mode="modal">
                 <button
                   type="button"
-                  className="py-1.5 px-3 rounded-full text-xs font-semibold border-2 border-amber-300 text-amber-900 bg-amber-50/80 hover:bg-amber-50 transition-colors"
+                  className="py-1.5 px-3 rounded-full text-xs font-semibold tracking-micro border border-amber-300 text-amber-900 bg-amber-50/70 transition-transform active:scale-95"
                 >
                   Sign up
                 </button>
@@ -593,13 +626,13 @@ function Header({
             </>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={onOpenStats}
-                className="py-1.5 px-3 rounded-full text-xs font-semibold border border-coral-200 text-coral-700 hover:bg-coral-50 transition-colors"
+              <Pressable
+                onPress={onOpenStats}
+                pressScale={0.94}
+                className="py-1.5 px-3 rounded-full text-xs font-semibold tracking-micro border border-coral-200/70 text-coral-800 bg-white/60"
               >
                 Stats
-              </button>
+              </Pressable>
               <UserButton />
             </>
           )}
@@ -607,15 +640,25 @@ function Header({
       </div>
 
       <div className="flex items-center gap-3 text-sm flex-wrap justify-end">
-        {streak >= 2 && (
-          <span className="bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full font-semibold text-xs">
-            🔥 {streak} streak
-          </span>
-        )}
-        <span className="bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full font-medium">
+        <AnimatePresence initial={false}>
+          {streak >= 2 && (
+            <motion.span
+              // The streak badge is earned by momentum, so it arrives with a
+              // little of it, and leaves the way it came.
+              initial={{ opacity: 0, scale: 0.7 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.7 }}
+              transition={motionSafe(spring.momentum)}
+              className="bg-amber-50 text-amber-800 px-2.5 py-1 rounded-full font-semibold text-xs tracking-micro"
+            >
+              🔥 {streak} streak
+            </motion.span>
+          )}
+        </AnimatePresence>
+        <span className="bg-amber-50/80 text-amber-800 px-2.5 py-1 rounded-full font-medium tracking-caption">
           Word {wordIndex + 1} of {total}
         </span>
-        <span className="bg-coral-50 text-coral-800 px-2.5 py-1 rounded-full font-medium">
+        <span className="bg-coral-50/80 text-coral-800 px-2.5 py-1 rounded-full font-medium tracking-caption">
           Grade {grade === 0 ? 'K' : grade}
         </span>
       </div>

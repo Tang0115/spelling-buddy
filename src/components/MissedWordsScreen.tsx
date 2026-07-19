@@ -228,7 +228,7 @@ export function MissedWordsScreen({ onBack }: Props) {
 
   return (
     <div className="min-h-[100dvh] bg-cream flex items-center justify-center box-border pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-sm overflow-hidden border border-coral-50 relative">
+      <div className="w-full max-w-xl material-card rounded-3xl shadow-card overflow-hidden border border-white/70 relative">
 
         {/* Mic gate overlay */}
         {(micGate === 'pending' || micGate === 'blocked') && sttSupported && missedWords.length > 0 && !typeMode && (
@@ -271,7 +271,7 @@ export function MissedWordsScreen({ onBack }: Props) {
         )}
 
         {/* Header */}
-        <div className="p-5 border-b border-coral-50 space-y-3">
+        <div className="material-chrome p-5 space-y-3">
           <button
             type="button"
             onClick={onBack}

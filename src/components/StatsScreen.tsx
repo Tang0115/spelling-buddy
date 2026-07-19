@@ -15,10 +15,10 @@ export function StatsScreen({ onBack }: Props) {
 
   return (
     <div className="min-h-[100dvh] bg-cream flex flex-col items-center justify-center box-border pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-sm overflow-hidden border border-coral-50">
+      <div className="w-full max-w-xl material-card rounded-3xl shadow-card overflow-hidden border border-white/70">
 
         {/* Header */}
-        <div className="p-5 border-b border-coral-50 space-y-3">
+        <div className="material-chrome p-5 space-y-3">
           <button
             type="button"
             onClick={onBack}

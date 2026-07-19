@@ -1,3 +1,5 @@
+import { Pressable } from './Pressable';
+
 type Props = {
   onDefinition: () => void;
   onSentence: () => void;
@@ -10,6 +12,9 @@ type Props = {
   sentenceDisabled?: boolean;
 };
 
+const helper =
+  'flex-1 py-3 px-4 rounded-xl border border-coral-200/70 text-coral-800 bg-white/70 font-medium text-sm tracking-caption shadow-chip disabled:opacity-40';
+
 export function HelperButtons({
   onDefinition,
   onSentence,
@@ -21,31 +26,20 @@ export function HelperButtons({
   return (
     <div className="mt-4 space-y-2">
       <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={onDefinition}
-          disabled={disabled || defDisabled}
-          className="flex-1 py-3 px-4 rounded-xl border-2 border-coral-200 text-coral-800 bg-coral-50/60 hover:bg-coral-50 font-medium text-sm disabled:opacity-50 transition-colors"
-        >
+        <Pressable onPress={onDefinition} disabled={disabled || defDisabled} className={helper}>
           Definition
-        </button>
-        <button
-          type="button"
-          onClick={onSentence}
-          disabled={disabled || sentenceDisabled}
-          className="flex-1 py-3 px-4 rounded-xl border-2 border-coral-200 text-coral-800 bg-coral-50/60 hover:bg-coral-50 font-medium text-sm disabled:opacity-50 transition-colors"
-        >
+        </Pressable>
+        <Pressable onPress={onSentence} disabled={disabled || sentenceDisabled} className={helper}>
           Sentence
-        </button>
+        </Pressable>
       </div>
-      <button
-        type="button"
-        onClick={onSpellItOut}
+      <Pressable
+        onPress={onSpellItOut}
         disabled={disabled}
-        className="w-full py-2.5 px-4 rounded-xl border-2 border-amber-200 text-amber-900 bg-amber-50/60 hover:bg-amber-50 font-medium text-sm disabled:opacity-50 transition-colors"
+        className="w-full py-2.5 px-4 rounded-xl border border-amber-200/70 text-amber-900 bg-amber-50/70 font-medium text-sm tracking-caption shadow-chip disabled:opacity-40"
       >
         🔤 Spell it out
-      </button>
+      </Pressable>
     </div>
   );
 }
